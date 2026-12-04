@@ -32,6 +32,8 @@ export default function AppTabs() {
           <TabTrigger name="profile" href="/profile" asChild>
             <TabButton>Профиль</TabButton>
           </TabTrigger>
+          {/* Register the scan route opened from the home screen. */}
+          <TabTrigger name="scan" href="/scan" style={{ display: "none" }} />
         </CustomTabList>
       </TabList>
     </Tabs>
