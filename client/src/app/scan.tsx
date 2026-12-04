@@ -1,4 +1,6 @@
-import { View, Text, StyleSheet, StatusBar, Image, ImageBackground, Pressable } from 'react-native';
+import { View, Text, StyleSheet, StatusBar, Image, ImageBackground, Pressable, Platform } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -15,6 +17,54 @@ import { useTheme } from '@/hooks/use-theme';
 export default function ScanScreen() {
   const theme = useTheme();
   const scheme = useColorScheme();
+
+  const [photoUri, setPhotoUri] = useState<string>();
+  const [isPicking, setIsPicking] = useState(false);
+  const [pickerError, setPickerError] = useState<string>();
+  const pickerBusy = useRef(false);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    if (Platform.OS === 'android') {
+      // Android can destroy the activity while the system picker is open.
+      ImagePicker.getPendingResultAsync()
+        .then((result) => {
+          if (!mounted.current || !result || ('canceled' in result && result.canceled)) return;
+          if ('code' in result || !result.assets[0]?.uri) {
+            setPickerError('Не удалось восстановить фото. Выберите его еще раз.');
+            return;
+          }
+          setPhotoUri(result.assets[0].uri);
+        })
+        .catch(() => {
+          if (mounted.current) setPickerError('Не удалось восстановить фото. Выберите его еще раз.');
+        });
+    }
+    return () => { mounted.current = false; };
+  }, []);
+
+  const pickPhoto = async () => {
+    if (pickerBusy.current) return;
+    // Some browsers never resolve the promise on cancel. Keep the web button usable.
+    const native = Platform.OS !== 'web';
+    pickerBusy.current = native;
+    setIsPicking(native);
+    setPickerError(undefined);
+    try {
+      // The system photo picker does not need access to the entire media library.
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'] });
+      if (!mounted.current || result.canceled) return;
+      const uri = result.assets[0]?.uri;
+      if (!uri) throw new Error('No image returned');
+      setPhotoUri(uri);
+    } catch {
+      if (mounted.current) setPickerError('Не удалось выбрать фото. Попробуйте еще раз.');
+    } finally {
+      pickerBusy.current = false;
+      if (mounted.current) setIsPicking(false);
+    }
+  };
 
   let [fontsLoaded] = useFonts({
     Manrope_400Regular,
@@ -60,8 +110,8 @@ export default function ScanScreen() {
 
         <ImageBackground
           style={styles.viewfinder}
-          source={require('@/assets/img/camera-bg.jpg')}
-          resizeMode="cover"
+          source={photoUri ? { uri: photoUri } : require('@/assets/img/camera-bg.jpg')}
+          resizeMode={photoUri ? 'contain' : 'cover'}
         >
           <LinearGradient
             style={StyleSheet.absoluteFill}
@@ -69,7 +119,9 @@ export default function ScanScreen() {
             locations={[0, 0.6, 1]}
           />
           <View style={styles.instruction}>
-            <Text style={styles.instructionText}>Поместите продукты в кадр</Text>
+            <Text style={styles.instructionText}>
+              {photoUri ? 'Фото выбрано' : 'Поместите продукты в кадр'}
+            </Text>
           </View>
         </ImageBackground>
 
@@ -86,18 +138,30 @@ export default function ScanScreen() {
           </Pressable>
 
           <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isPicking, busy: isPicking }}
+            onPress={pickPhoto}
+            disabled={isPicking}
             style={({ pressed }) => [
               styles.action,
               styles.upload,
               { backgroundColor: theme.card, borderColor: theme.cardBorder },
-              pressed && styles.pressed,
+              (pressed || isPicking) && styles.pressed,
             ]}
           >
-            <Image style={styles.thumbnail} source={require('@/assets/img/camera-bg.jpg')} />
+            <Image
+              style={styles.thumbnail}
+              source={photoUri ? { uri: photoUri } : require('@/assets/img/camera-bg.jpg')}
+            />
             <Text style={[styles.uploadLabel, { color: theme.textPrimary }]}>
-              Загрузить из галереи
+              {isPicking ? 'Открываем галерею...' : photoUri ? 'Выбрать другое фото' : 'Загрузить из галереи'}
             </Text>
           </Pressable>
+          {pickerError ? (
+            <Text accessibilityRole="alert" style={[styles.pickerError, { color: theme.textPrimary }]}>
+              {pickerError}
+            </Text>
+          ) : null}
         </View>
       </View>
     </SafeAreaView>
@@ -208,6 +272,11 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope_500Medium',
     fontSize: 15,
     lineHeight: 20,
+  },
+  pickerError: {
+    fontFamily: 'Manrope_500Medium',
+    fontSize: 13,
+    textAlign: 'center',
   },
   pressed: {
     opacity: 0.7,
