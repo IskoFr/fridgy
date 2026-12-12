@@ -18,7 +18,7 @@ import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import { useCallback, useRef, useState } from 'react';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import {
   useFonts,
   Manrope_400Regular,
@@ -27,6 +27,7 @@ import {
   Manrope_700Bold,
 } from '@expo-google-fonts/manrope';
 
+import { useGuardedRouter } from '@/hooks/use-guarded-router';
 import { useTheme } from '@/hooks/use-theme';
 import { showAlert } from '@/lib/show-alert';
 
@@ -55,7 +56,8 @@ const GALLERY_PERMISSION_TEXT =
 // Главная: приветствие и сканер продуктов
 export default function HomeScreen() {
   const theme = useTheme();
-  const router = useRouter();
+  // Защита от двойного нажатия: второй тап не откроет тот же экран ещё раз
+  const router = useGuardedRouter();
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
   const [cameraReady, setCameraReady] = useState(false);
